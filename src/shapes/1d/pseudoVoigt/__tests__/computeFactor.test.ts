@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { getGaussianFactor } from '../../gaussian/Gaussian.ts';
 import { getLorentzianFactor } from '../../lorentzian/Lorentzian.ts';
-import { getPseudoVoigtFactor } from '../PseudoVoigt.ts';
+import { PseudoVoigtTCH } from '../../pseudoVoigtTCH/PseudoVoigtTCH.ts';
+import { PseudoVoigt, getPseudoVoigtFactor } from '../PseudoVoigt.ts';
 import { pseudoVoigtFindFactor } from '../computeFactor.ts';
 
 describe('pseudoVoigtFindFactor', () => {
@@ -56,6 +57,28 @@ describe('pseudoVoigtFindFactor', () => {
 });
 
 describe('getPseudoVoigtFactor', () => {
+  // Reference factors solve (a * erf(k * sqrt(ln 2)) + 2 * atan(k)) / (a + pi)
+  // for equal peak heights, where a = sqrt(pi / ln 2).
+  it.each([
+    [0.7, 1.29866707],
+    [0.9, 3.7066358],
+    [0.99, 37.93808705],
+  ])('covers area %f for mu = 0.5', (area, expectedFactor) => {
+    const shape = new PseudoVoigt({ fwhm: 1000, mu: 0.5 });
+    const factor = shape.getFactor(area);
+    const data = shape.getData({ factor });
+
+    expect(data.reduce((sum, value) => sum + value, 0)).toBeCloseTo(area, 3);
+    expect(factor).toBeCloseTo(expectedFactor, 5);
+  });
+
+  it('covers the requested area for a TCH-derived mu', () => {
+    const shape = new PseudoVoigtTCH({ fwhmG: 1000, fwhmL: 1000 });
+    const data = shape.getData({ factor: shape.getFactor(0.9) });
+
+    expect(data.reduce((sum, value) => sum + value, 0)).toBeCloseTo(0.9, 3);
+  });
+
   it('returns finite values for extreme mu values', () => {
     const f0 = getPseudoVoigtFactor(0.9, 0);
     const f1 = getPseudoVoigtFactor(0.9, 1);
