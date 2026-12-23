@@ -1,19 +1,20 @@
+import { ROOT_PI_OVER_LN2 } from '../../../util/constants.ts';
 import { getGaussianFactor } from '../gaussian/Gaussian.ts';
 import { getLorentzianFactor } from '../lorentzian/Lorentzian.ts';
 
 /**
  * Find the k factor for a pseudo-Voigt distribution such that the
- * cumulative probability pPseudoVoigt(k, mu) equals `pTarget`.
+ * enclosed area fraction equals `pTarget`.
  *
  * Uses a simple bisection search (with exponential bracketing) to
  * invert the pseudo-Voigt cumulative function. Special cases:
  * - mu === 1 -> reduces to the gaussian case
  * - mu === 0 -> reduces to the lorentzian case
  * @param pTarget - Target cumulative probability in (0,1)
- * @param mu - Gaussian fraction in [0,1]
+ * @param mu - Gaussian fraction of the peak height in [0,1]
  * @param tol - Convergence tolerance
  * @param maxIter - Maximum number of bisection iterations
- * @returns the factor k such that pPseudoVoigt(k, mu) ~= pTarget
+ * @returns the factor k that encloses the requested area fraction
  */
 export function pseudoVoigtFindFactor(
   pTarget: number,
@@ -32,14 +33,19 @@ export function pseudoVoigtFindFactor(
     return getLorentzianFactor(pTarget);
   }
 
+  // The component areas share a factor of fwhm / 2, which cancels.
+  const gaussianArea = mu * ROOT_PI_OVER_LN2;
+  const lorentzianArea = (1 - mu) * Math.PI;
+  const gaussianFraction = gaussianArea / (gaussianArea + lorentzianArea);
+
   // bisection
   let lo = 0;
   let hi = 10;
   let it = 0;
-  while (pPseudoVoigt(hi, mu) < pTarget && it++ < 200) hi *= 2;
+  while (pPseudoVoigt(hi, gaussianFraction) < pTarget && it++ < 200) hi *= 2;
   for (let i = 0; i < maxIter; i++) {
     const mid = 0.5 * (lo + hi);
-    const value = pPseudoVoigt(mid, mu);
+    const value = pPseudoVoigt(mid, gaussianFraction);
     if (Math.abs(value - pTarget) < tol) return mid;
     if (value < pTarget) {
       lo = mid;
@@ -72,6 +78,6 @@ function pGaussian(k: number) {
 function pLorentz(k: number) {
   return (2 / Math.PI) * Math.atan(k);
 }
-function pPseudoVoigt(k: number, mu: number) {
-  return (1 - mu) * pLorentz(k) + mu * pGaussian(k);
+function pPseudoVoigt(k: number, gaussianFraction: number) {
+  return (1 - gaussianFraction) * pLorentz(k) + gaussianFraction * pGaussian(k);
 }
